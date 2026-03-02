@@ -1,0 +1,52 @@
+#!/bin/bash
+# Nashville Morning Brief - Ultra-Compact
+# Dependencies: tessie.sh, smart-route, daily-news-digest
+# Word count target: 90-110 words, 3 bullets + Quick Focus
+
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+# --- 1. Tesla Status (via tessie.sh) ---
+TESLA_OUTPUT=""
+if [[ -x "./tessie.sh" ]]; then
+    TESLA_OUTPUT=$(./tessie.sh battery 2>/dev/null) || TESLA_OUTPUT=""
+fi
+
+if [[ -z "$TESLA_OUTPUT" ]]; then
+    # Try alternative tessie path or fallback
+    if [[ -x "/home/ec2-user/.openclaw/workspace/skills/tessie/tessie.sh" ]]; then
+        TESLA_OUTPUT=$(/home/ec2-user/.openclaw/workspace/skills/tessie/tessie.sh battery 2>/dev/null) || TESLA_OUTPUT=""
+    fi
+fi
+
+if [[ -z "$TESLA_OUTPUT" ]]; then
+    TESLA_BULLET="Unavailable: Tessie API not responding or not configured"
+else
+    BATTERY=$(echo "$TESLA_OUTPUT" | grep -oP '🔋 Battery: \d+%' | cut -d' ' -f3 || echo "?")
+    RANGE=$(echo "$TESLA_OUTPUT" | grep -oP '📏 Range: \d+\.\d+ mi' | cut -d' ' -f3 || echo "?")
+    if [[ "$BATTERY" == "?" || "$RANGE" == "?" ]]; then
+        TESLA_BULLET="Unavailable: Could not parse Tesla status"
+    else
+        TESLA_BULLET="🔋 Battery $BATTERY%, range $RANGE"
+    fi
+fi
+
+# --- 2. Route (smart-route command for Morning Run) ---
+ROUTE_COMMAND="./smart-route.sh '795 Shun Pike, Cottontown, TN 37048'" 2>/dev/null || true
+ROUTE_OUTPUT=$(eval "$ROUTE_COMMAND" 2>/dev/null || echo "Unavailable: Route service down")
+ROUTE_BULLET="ETA to 795 Shun Pike, Cottontown, TN 37048: $ROUTE_OUTPUT"
+
+# --- 3. Local News (daily-news-digest command) ---
+NEWS_COMMAND="./daily-news-digest.sh --local-only 2>/dev/null || true"
+NEWS_OUTPUT=$(eval "$NEWS_COMMAND" 2>/dev/null || echo "No major local headlines")
+NEWS_BULLET="Local: $NEWS_OUTPUT"
+
+# --- Compose Ultra-Compact Brief (3 bullets + Quick Focus) ---
+BULLET1="$TESLA_BULLET"
+BULLET2="Route: $ROUTE_BULLET"
+BULLET3="Local: $NEWS_BULLET"
+QUICK_FOCUS="Charge Tesla to 80% and depart now."
+
+# Print brief
+printf "%s\n%s\n%s\n**✅ Quick Focus:** %s\n" "$BULLET1" "$BULLET2" "$BULLET3" "$QUICK_FOCUS"
